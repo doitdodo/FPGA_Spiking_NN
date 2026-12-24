@@ -42,12 +42,19 @@ module exc_neuron #(
     output reg [31 : 0] spike_times
     );
     
-    localparam inh_value = 24'h3c0000;
-    localparam threshold = 24'h0d0000;
+    localparam signed [23:0] inh_value = 24'sh3c0000;
+    localparam signed [23:0] threshold = 24'sh0d0000;
     localparam reset_v = 24'd0;
     
     reg signed [DW + INT_DW - 1 : 0] potential;
     reg [3 : 0] refractory_cnt;
+    
+    // Keep a sum that fits in the register, otherwise take the nearest bound
+    function signed [DW + INT_DW - 1 : 0] sat(input signed [DW + INT_DW : 0] x);
+        sat = (x[DW + INT_DW] == x[DW + INT_DW - 1]) ? x[DW + INT_DW - 1 : 0] :
+              {x[DW + INT_DW], {(DW + INT_DW - 1){~x[DW + INT_DW]}}};
+    endfunction
+    
     always@(posedge clk) begin
         if(rst) begin
             potential <= 0;
@@ -56,9 +63,9 @@ module exc_neuron #(
         end
         else if(en) begin
             if(refractory_cnt == 4'd0) begin
-                potential <= potential + spiking_value;
+                potential <= sat(potential + spiking_value);
                 if(inh) begin
-                    potential <= potential - inh_value;
+                    potential <= sat(potential - inh_value);
                 end
                 if(potential >= threshold) begin
                     potential <= reset_v;
